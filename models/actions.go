@@ -1,8 +1,8 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -27,18 +27,18 @@ func init() {
 
 // AddActions insert a new Actions into database and returns
 // last inserted Id on success.
-func AddActions(m *Actions) (id int64, err error) {
+func AddActions(ctx context.Context, m *Actions) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(WriteContext(ctx), m)
 	return
 }
 
 // GetActionsById retrieves Actions by Id. Returns error if
 // Id doesn't exist
-func GetActionsById(id int64) (v *Actions, err error) {
+func GetActionsById(ctx context.Context, id int64) (v *Actions, err error) {
 	o := orm.NewOrm()
 	v = &Actions{ActionId: id}
-	if err = o.QueryTable(new(Actions)).Filter("ActionId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Actions)).Filter("ActionId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -46,10 +46,10 @@ func GetActionsById(id int64) (v *Actions, err error) {
 
 // GetActionsById retrieves Actions by Id. Returns error if
 // Id doesn't exist
-func GetActionsByName(name string) (v *Actions, err error) {
+func GetActionsByName(ctx context.Context, name string) (v *Actions, err error) {
 	o := orm.NewOrm()
 	v = &Actions{Action: name}
-	if err = o.QueryTable(new(Actions)).Filter("Action", name).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Actions)).Filter("Action", name).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -57,7 +57,7 @@ func GetActionsByName(name string) (v *Actions, err error) {
 
 // GetAllActions retrieves all Actions matches certain condition. Returns empty list if
 // no records exist
-func GetAllActions(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllActions(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Actions))
@@ -108,7 +108,7 @@ func GetAllActions(query map[string]string, fields []string, sortby []string, or
 
 	var l []Actions
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -131,30 +131,26 @@ func GetAllActions(query map[string]string, fields []string, sortby []string, or
 
 // UpdateActions updates Actions by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateActionsById(m *Actions) (err error) {
+func UpdateActionsById(ctx context.Context, m *Actions) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Actions{ActionId: m.ActionId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteActions deletes Actions by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteActions(id int64) (err error) {
+func DeleteActions(ctx context.Context, id int64) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Actions{ActionId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Actions{ActionId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &Actions{ActionId: id})
 	}
 	return
 }

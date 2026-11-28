@@ -1,8 +1,9 @@
 package models
 
 import (
+	"audit_trail_service/internal/observability"
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -29,18 +30,22 @@ func init() {
 
 // AddAudit_trail insert a new Audit_trail into database and returns
 // last inserted Id on success.
-func AddAudit_trail(m *Audit_trail) (id int64, err error) {
+func AddAudit_trail(ctx context.Context, m *Audit_trail) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	ctx = WriteContext(ctx)
+	id, err = o.InsertWithCtx(ctx, m)
+	if err == nil {
+		observability.Logger(ctx).Info("audit write", "audit_trail_id", id, "action_type", "create", "outcome", "created")
+	}
 	return
 }
 
 // GetAudit_trailById retrieves Audit_trail by Id. Returns error if
 // Id doesn't exist
-func GetAudit_trailById(id int64) (v *Audit_trail, err error) {
+func GetAudit_trailById(ctx context.Context, id int64) (v *Audit_trail, err error) {
 	o := orm.NewOrm()
 	v = &Audit_trail{AuditTrailId: id}
-	if err = o.QueryTable(new(Audit_trail)).Filter("AuditTrailId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Audit_trail)).Filter("AuditTrailId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -48,7 +53,7 @@ func GetAudit_trailById(id int64) (v *Audit_trail, err error) {
 
 // GetAllAudit_trail retrieves all Audit_trail matches certain condition. Returns empty list if
 // no records exist
-func GetAllAudit_trail(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllAudit_trail(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Audit_trail))
@@ -99,7 +104,7 @@ func GetAllAudit_trail(query map[string]string, fields []string, sortby []string
 
 	var l []Audit_trail
 	qs = qs.OrderBy(sortFields...).RelatedSel()
-	if _, err = qs.Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -122,14 +127,14 @@ func GetAllAudit_trail(query map[string]string, fields []string, sortby []string
 
 // UpdateAudit_trail updates Audit_trail by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateAudit_trailById(m *Audit_trail) (err error) {
+func UpdateAudit_trailById(ctx context.Context, m *Audit_trail) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Audit_trail{AuditTrailId: m.AuditTrailId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		if _, err = o.UpdateWithCtx(ctx, m); err == nil {
+			observability.Logger(ctx).Info("audit write", "audit_trail_id", m.AuditTrailId, "action_type", "update", "outcome", "updated")
 		}
 	}
 	return
@@ -137,14 +142,14 @@ func UpdateAudit_trailById(m *Audit_trail) (err error) {
 
 // DeleteAudit_trail deletes Audit_trail by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteAudit_trail(id int64) (err error) {
+func DeleteAudit_trail(ctx context.Context, id int64) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Audit_trail{AuditTrailId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Audit_trail{AuditTrailId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		if _, err = o.DeleteWithCtx(ctx, &Audit_trail{AuditTrailId: id}); err == nil {
+			observability.Logger(ctx).Info("audit write", "audit_trail_id", id, "action_type", "delete", "outcome", "deleted")
 		}
 	}
 	return

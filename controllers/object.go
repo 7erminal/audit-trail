@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"audit_trail_service/internal/observability"
 	"audit_trail_service/models"
 	"encoding/json"
 
@@ -23,6 +24,7 @@ func (o *ObjectController) Post() {
 	json.Unmarshal(o.Ctx.Input.RequestBody, &ob)
 	objectid := models.AddOne(ob)
 	o.Data["json"] = map[string]string{"ObjectId": objectid}
+	o.Data["json"] = observability.LegacyBody(o.Ctx.Request.Context(), o.Data["json"])
 	o.ServeJSON()
 }
 
@@ -42,6 +44,7 @@ func (o *ObjectController) Get() {
 			o.Data["json"] = ob
 		}
 	}
+	o.Data["json"] = observability.LegacyBody(o.Ctx.Request.Context(), o.Data["json"])
 	o.ServeJSON()
 }
 
@@ -53,6 +56,7 @@ func (o *ObjectController) Get() {
 func (o *ObjectController) GetAll() {
 	obs := models.GetAll()
 	o.Data["json"] = obs
+	o.Data["json"] = observability.LegacyBody(o.Ctx.Request.Context(), o.Data["json"])
 	o.ServeJSON()
 }
 
@@ -74,6 +78,7 @@ func (o *ObjectController) Put() {
 	} else {
 		o.Data["json"] = "update success!"
 	}
+	o.Data["json"] = observability.LegacyBody(o.Ctx.Request.Context(), o.Data["json"])
 	o.ServeJSON()
 }
 
@@ -87,6 +92,6 @@ func (o *ObjectController) Delete() {
 	objectId := o.Ctx.Input.Param(":objectId")
 	models.Delete(objectId)
 	o.Data["json"] = "delete success!"
+	o.Data["json"] = observability.LegacyBody(o.Ctx.Request.Context(), o.Data["json"])
 	o.ServeJSON()
 }
-
