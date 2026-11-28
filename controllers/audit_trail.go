@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/beego/beego/v2/core/logs"
+	"audit_trail_service/internal/observability"
 
 	beego "github.com/beego/beego/v2/server/web"
 )
@@ -49,17 +49,13 @@ func (c *Audit_trailController) Post() {
 	var allowedDateList [4]string = [4]string{"2006-01-02", "2006/01/02", "2006-01-02 15:04:05.000", "2006/01/02 15:04:05.000"}
 
 	for _, date_ := range allowedDateList {
-		logs.Debug("About to convert ", v.DateChanged)
-		logs.Debug("About to convert ", c.Ctx.Input.Query("Dob"))
 		// Convert dob string to date
 		tdChanged, error := time.Parse(date_, v.DateChanged)
 
 		if error != nil {
-			logs.Error("Error parsing date", error)
 			message = "Unable to determine date changed"
 			proceed = false
 		} else {
-			logs.Error("Date converted to time successfully", tdChanged)
 			dateChanged = tdChanged
 			proceed = true
 
@@ -68,23 +64,23 @@ func (c *Audit_trailController) Post() {
 	}
 
 	if proceed {
-		if user, err := models.GetUsersById(v.ChangedBy); err == nil {
-			if action, err := models.GetActionsById(v.ActionId); err == nil {
+		if user, err := models.GetUsersById(c.Ctx.Request.Context(), v.ChangedBy); err == nil {
+			if action, err := models.GetActionsById(c.Ctx.Request.Context(), v.ActionId); err == nil {
 				var auditTrail models.Audit_trail = models.Audit_trail{Action: action, CreatedBy: user, DateChanged: dateChanged, ColumnChanged: v.ColumnChanged, TableName: v.TableChanged, ModifiedBy: user}
-				if _, err := models.AddAudit_trail(&auditTrail); err == nil {
+				if _, err := models.AddAudit_trail(c.Ctx.Request.Context(), &auditTrail); err == nil {
 					message = "Audit trail added successfully"
 					auditTrailResp = auditTrail
 					c.Ctx.Output.SetStatus(200)
 				} else {
-					logs.Error("An error occurred adding audit trail ", err.Error())
+					observability.Logger(c.Ctx.Request.Context()).Error("audit operation", "outcome", "error")
 					message = "An error occurred adding audit trail"
 				}
 			} else {
-				logs.Error("An error occurred getting actions ", err.Error())
+				observability.Logger(c.Ctx.Request.Context()).Error("audit operation", "outcome", "error")
 				message = "Action specified cannot be used"
 			}
 		} else {
-			logs.Error("An error occurred getting user ", err.Error())
+			observability.Logger(c.Ctx.Request.Context()).Error("audit operation", "outcome", "error")
 			message = "User does not exist"
 		}
 	}
@@ -92,6 +88,7 @@ func (c *Audit_trailController) Post() {
 	resp := responses.AuditTrailResponseDTO{StatusCode: statusCode, Audit_trail: &auditTrailResp, StatusDesc: message}
 	c.Data["json"] = resp
 
+	c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 	c.ServeJSON()
 }
 
@@ -105,21 +102,23 @@ func (c *Audit_trailController) Post() {
 func (c *Audit_trailController) GetOne() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	v, err := models.GetAudit_trailById(id)
+	v, err := models.GetAudit_trailById(c.Ctx.Request.Context(), id)
 
 	statusCode := 308
 	message := "An error occurred"
 	if err != nil {
-		logs.Error("An error occurred fetching audit trail ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Error("audit operation", "outcome", "error")
 		message = "An error occurred fetching audit trail"
 		statusCode = 608
 		resp := responses.AuditTrailResponseDTO{StatusCode: statusCode, Audit_trail: nil, StatusDesc: message}
 		c.Data["json"] = resp
 	} else {
+		observability.Logger(c.Ctx.Request.Context()).Info("audit read", "audit_trail_id", v.AuditTrailId, "action_type", "read", "outcome", "success")
 		statusCode = 200
 		resp := responses.AuditTrailResponseDTO{StatusCode: statusCode, Audit_trail: v, StatusDesc: message}
 		c.Data["json"] = resp
 	}
+	c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 	c.ServeJSON()
 }
 
@@ -169,6 +168,7 @@ func (c *Audit_trailController) GetAll() {
 			kv := strings.SplitN(cond, ":", 2)
 			if len(kv) != 2 {
 				c.Data["json"] = errors.New("Error: invalid query key/value pair")
+				c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 				c.ServeJSON()
 				return
 			}
@@ -180,9 +180,9 @@ func (c *Audit_trailController) GetAll() {
 	statusCode := 308
 	message := "An error occurred"
 
-	l, err := models.GetAllAudit_trail(query, fields, sortby, order, offset, limit)
+	l, err := models.GetAllAudit_trail(c.Ctx.Request.Context(), query, fields, sortby, order, offset, limit)
 	if err != nil {
-		logs.Error("An error occurred fetching audit trails ", err.Error())
+		observability.Logger(c.Ctx.Request.Context()).Error("audit operation", "outcome", "error")
 		message = "An error occurred fetching audit trails"
 		statusCode = 608
 		resp := responses.AuditTrailsResponseDTO{StatusCode: statusCode, Audit_trails: nil, StatusDesc: message}
@@ -194,6 +194,7 @@ func (c *Audit_trailController) GetAll() {
 		c.Data["json"] = resp
 		c.Data["json"] = l
 	}
+	c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 	c.ServeJSON()
 }
 
@@ -210,11 +211,12 @@ func (c *Audit_trailController) Put() {
 	id, _ := strconv.ParseInt(idStr, 0, 64)
 	v := models.Audit_trail{AuditTrailId: id}
 	json.Unmarshal(c.Ctx.Input.RequestBody, &v)
-	if err := models.UpdateAudit_trailById(&v); err == nil {
+	if err := models.UpdateAudit_trailById(c.Ctx.Request.Context(), &v); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
 	}
+	c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 	c.ServeJSON()
 }
 
@@ -228,10 +230,11 @@ func (c *Audit_trailController) Put() {
 func (c *Audit_trailController) Delete() {
 	idStr := c.Ctx.Input.Param(":id")
 	id, _ := strconv.ParseInt(idStr, 0, 64)
-	if err := models.DeleteAudit_trail(id); err == nil {
+	if err := models.DeleteAudit_trail(c.Ctx.Request.Context(), id); err == nil {
 		c.Data["json"] = "OK"
 	} else {
 		c.Data["json"] = err.Error()
 	}
+	c.Data["json"] = observability.LegacyBody(c.Ctx.Request.Context(), c.Data["json"])
 	c.ServeJSON()
 }

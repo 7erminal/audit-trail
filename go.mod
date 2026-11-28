@@ -4,15 +4,19 @@ go 1.22
 
 require github.com/beego/beego/v2 v2.3.4
 
+require github.com/msys/go-common v0.1.0
+
+replace github.com/msys/go-common => ./third_party/gateway-go-common
+
 require github.com/smartystreets/goconvey v1.8.1
 
 require (
 	filippo.io/edwards25519 v1.1.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 )
 
 require (
-	github.com/beego/beego v1.12.14
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.2.0 // indirect
 	github.com/go-sql-driver/mysql v1.8.1

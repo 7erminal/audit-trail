@@ -1,8 +1,8 @@
 package models
 
 import (
+	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -45,22 +45,22 @@ func init() {
 
 // AddUsers insert a new Users into database and returns
 // last inserted Id on success.
-func AddUsers(m *Users) (id int64, err error) {
+func AddUsers(ctx context.Context, m *Users) (id int64, err error) {
 	o := orm.NewOrm()
-	id, err = o.Insert(m)
+	id, err = o.InsertWithCtx(WriteContext(ctx), m)
 	return
 }
 
 // GetUsersById retrieves Users by username. Returns error if
 // Id doesn't exist
-func GetUsersByUsername(username string) (v *Users, err error) {
+func GetUsersByUsername(ctx context.Context, username string) (v *Users, err error) {
 	o := orm.NewOrm()
 	v = &Users{Email: username}
-	if err = o.QueryTable(new(Users)).Filter("Email", username).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Users)).Filter("Email", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
-	} else if err = o.QueryTable(new(Users)).Filter("PhoneNumber", username).RelatedSel().One(v); err == nil {
+	} else if err = o.QueryTable(new(Users)).Filter("PhoneNumber", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
-	} else if err = o.QueryTable(new(Users)).Filter("Username", username).RelatedSel().One(v); err == nil {
+	} else if err = o.QueryTable(new(Users)).Filter("Username", username).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 
@@ -69,10 +69,10 @@ func GetUsersByUsername(username string) (v *Users, err error) {
 
 // GetUsersById retrieves Users by Id. Returns error if
 // Id doesn't exist
-func GetUsersById(id int64) (v *Users, err error) {
+func GetUsersById(ctx context.Context, id int64) (v *Users, err error) {
 	o := orm.NewOrm()
 	v = &Users{UserId: id}
-	if err = o.QueryTable(new(Users)).Filter("UserId", id).RelatedSel().One(v); err == nil {
+	if err = o.QueryTable(new(Users)).Filter("UserId", id).RelatedSel().OneWithCtx(ctx, v); err == nil {
 		return v, nil
 	}
 	return nil, err
@@ -80,7 +80,7 @@ func GetUsersById(id int64) (v *Users, err error) {
 
 // GetAllUsers retrieves all Users matches certain condition. Returns empty list if
 // no records exist
-func GetAllUsers(query map[string]string, fields []string, sortby []string, order []string,
+func GetAllUsers(ctx context.Context, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Users))
@@ -135,7 +135,7 @@ func GetAllUsers(query map[string]string, fields []string, sortby []string, orde
 
 	var l []Users
 	qs = qs.OrderBy(sortFields...)
-	if _, err = qs.RelatedSel().Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.RelatedSel().Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -158,7 +158,7 @@ func GetAllUsers(query map[string]string, fields []string, sortby []string, orde
 
 // GetAllUsers retrieves all Users matches certain condition. Returns empty list if
 // no records exist
-func GetAllUsersWithRole(role *Roles, query map[string]string, fields []string, sortby []string, order []string,
+func GetAllUsersWithRole(ctx context.Context, role *Roles, query map[string]string, fields []string, sortby []string, order []string,
 	offset int64, limit int64) (ml []interface{}, err error) {
 	o := orm.NewOrm()
 	qs := o.QueryTable(new(Users))
@@ -214,7 +214,7 @@ func GetAllUsersWithRole(role *Roles, query map[string]string, fields []string, 
 	var l []Users
 	// u := &Users{Role: role}
 	qs = qs.Filter("Role", role).OrderBy(sortFields...)
-	if _, err = qs.RelatedSel().Limit(limit, offset).All(&l, fields...); err == nil {
+	if _, err = qs.RelatedSel().Limit(limit, offset).AllWithCtx(ctx, &l, fields...); err == nil {
 		if len(fields) == 0 {
 			for _, v := range l {
 				ml = append(ml, v)
@@ -237,30 +237,26 @@ func GetAllUsersWithRole(role *Roles, query map[string]string, fields []string, 
 
 // UpdateUsers updates Users by Id and returns error if
 // the record to be updated doesn't exist
-func UpdateUsersById(m *Users) (err error) {
+func UpdateUsersById(ctx context.Context, m *Users) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Users{UserId: m.UserId}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Update(m); err == nil {
-			fmt.Println("Number of records updated in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.UpdateWithCtx(ctx, m)
 	}
 	return
 }
 
 // DeleteUsers deletes Users by Id and returns error if
 // the record to be deleted doesn't exist
-func DeleteUsers(id int64) (err error) {
+func DeleteUsers(ctx context.Context, id int64) (err error) {
+	ctx = WriteContext(ctx)
 	o := orm.NewOrm()
 	v := Users{UserId: id}
 	// ascertain id exists in the database
-	if err = o.Read(&v); err == nil {
-		var num int64
-		if num, err = o.Delete(&Users{UserId: id}); err == nil {
-			fmt.Println("Number of records deleted in database:", num)
-		}
+	if err = o.ReadWithCtx(ctx, &v); err == nil {
+		_, err = o.DeleteWithCtx(ctx, &Users{UserId: id})
 	}
 	return
 }
